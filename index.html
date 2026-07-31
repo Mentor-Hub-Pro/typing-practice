@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Provakar Typing Master</title>
+    <link rel="stylesheet" href="style.css">
+    <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500&family=Poppins:wght@400;600&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+
+    <div class="container">
+        <header>
+            <h1>Provakar <span>Typing Master</span></h1>
+            <div class="controls">
+                <button id="blind-btn" class="action-btn">Blind: OFF</button>
+                <button id="sound-btn" class="action-btn active">Sound: ON</button>
+                <button id="history-btn" class="action-btn">History</button>
+            </div>
+        </header>
+
+        <div class="stats-bar">
+            <div class="stat-box"><span class="label">Time</span><span id="timer">0s</span></div>
+            <div class="stat-box"><span class="label">WPM</span><span id="wpm">0</span></div>
+            <div class="stat-box"><span class="label">Accuracy</span><span id="accuracy">100%</span></div>
+            <div class="stat-box graph-container"><canvas id="wpm-graph"></canvas></div>
+        </div>
+
+        <!-- Automatic Category Selector -->
+        <div class="section-selector">
+            <button class="section-btn active" data-section="basic">Basic Words</button>
+            <button class="section-btn" data-section="sentences">Sentences</button>
+            <button class="section-btn" data-section="punctuations">Punctuations</button>
+            <button class="section-btn" data-section="numbers">Numbers & Symbols</button>
+            <button class="section-btn" data-section="coding">Coding</button>
+        </div>
+
+        <div id="text-display" class="text-display" tabindex="0">
+            <div id="caret"></div>
+        </div>
+
+        <div class="keyboard" id="keyboard"></div>
+    </div>
+
+    <!-- Result & Heatmap Modal -->
+    <div id="result-modal" class="modal">
+        <div class="modal-content large-modal">
+            <h2>Test Completed!</h2>
+            <div class="result-stats">
+                <div class="stat-box large"><span class="label">Final WPM</span><span id="final-wpm">0</span></div>
+                <div class="stat-box large"><span class="label">Accuracy</span><span id="final-accuracy">0%</span></div>
+            </div>
+            <h3>Error Heatmap</h3>
+            <p class="hint">(Red keys = Most mistakes)</p>
+            <div class="keyboard" id="heatmap-keyboard"></div>
+            <button onclick="nextTest()" class="action-btn">Next Test</button>
+            <button onclick="closeModal()" class="action-btn danger">Close</button>
+        </div>
+    </div>
+
+    <!-- History Modal -->
+    <div id="history-modal" class="modal">
+        <div class="modal-content">
+            <h2>Your Progress History</h2>
+            <ul id="history-list" class="history-list"></ul>
+            <button onclick="document.getElementById('history-modal').style.display='none'" class="action-btn">Close</button>
+        </div>
+    </div>
+
+    <script src="tests.js"></script>
+    <script src="script.js"></script>
+</body>
+</html>
