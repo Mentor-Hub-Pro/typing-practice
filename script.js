@@ -1,135 +1,167 @@
-// DOM Elements
-const textDisplay = document.getElementById('text-display');
-const caret = document.getElementById('caret');
-const timerElement = document.getElementById('timer');
-const wpmElement = document.getElementById('wpm');
-const accuracyElement = document.getElementById('accuracy');
-const keyboardElement = document.getElementById('keyboard');
-const heatmapKeyboard = document.getElementById('heatmap-keyboard');
-const sectionSelector = document.getElementById('section-selector');
-const resultModal = document.getElementById('result-modal');
-const historyModal = document.getElementById('history-modal');
-const historyList = document.getElementById('history-list');
-const soundBtn = document.getElementById('sound-btn');
-const blindBtn = document.getElementById('blind-btn');
-
 // State
-let currentSection = 'basic';
-let currentTestIndex = 0;
+let currentCourseIndex = 0;
+let currentLessonIndex = 0;
+let currentTextIndex = 0;
 let textToType = "";
 let charIndex = 0;
 let errors = 0;
+let typedChars = 0;
 let timer = 0;
 let interval = null;
 let isTestStarted = false;
-let typedChars = 0;
-let soundOn = true;
-let blindMode = false;
-let wpmHistory = [];
-let errorMap = {}; // For Heatmap
+let timerMode = "up"; // 'up' or 'down'
+let timeLimit = 60;
+let errorMap = {}; // { 'expectedKey': {'typedKey': count} }
 
-// Audio
-const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-function playSound(frequency, duration, type = 'sine') {
-    if (!soundOn) return;
-    const oscillator = audioCtx.createOscillator();
-    const gainNode = audioCtx.createGain();
-    oscillator.connect(gainNode); gainNode.connect(audioCtx.destination);
-    oscillator.type = type; oscillator.frequency.value = frequency;
-    gainNode.gain.setValueAtTime(0.1, audioCtx.currentTime);
-    oscillator.start(audioCtx.currentTime); oscillator.stop(audioCtx.currentTime + duration);
-}
+// DOM
+const courseList = document.getElementById('course-list');
+const textDisplay = document.getElementById('text-display');
+const timerEl = document.getElementById('timer');
+const wpmEl = document.getElementById('wpm');
+const accuracyEl = document.getElementById('accuracy');
+const errorsEl = document.getElementById('errors');
+const bestWpmEl = document.getElementById('best-wpm');
+const currentLessonName = document.getElementById('current-lesson-name');
+const resultModal = document.getElementById('result-modal');
+const errorList = document.getElementById('error-list');
 
 // Keyboard Layout
 const keyboardLayout = [
-    [ {key: 'q', finger: 'l-pinky'}, {key: 'w', finger: 'l-ring'}, {key: 'e', finger: 'l-middle'}, {key: 'r', finger: 'l-index'}, {key: 't', finger: 'l-index'}, {key: 'y', finger: 'r-index'}, {key: 'u', finger: 'r-index'}, {key: 'i', finger: 'r-middle'}, {key: 'o', finger: 'r-ring'}, {key: 'p', finger: 'r-pinky'} ],
-    [ {key: 'a', finger: 'l-pinky'}, {key: 's', finger: 'l-ring'}, {key: 'd', finger: 'l-middle'}, {key: 'f', finger: 'l-index'}, {key: 'g', finger: 'l-index'}, {key: 'h', finger: 'r-index'}, {key: 'j', finger: 'r-index'}, {key: 'k', finger: 'r-middle'}, {key: 'l', finger: 'r-ring'} ],
-    [ {key: 'z', finger: 'l-pinky'}, {key: 'x', finger: 'l-ring'}, {key: 'c', finger: 'l-middle'}, {key: 'v', finger: 'l-index'}, {key: 'b', finger: 'l-index'}, {key: 'n', finger: 'r-index'}, {key: 'm', finger: 'r-index'} ],
-    [ {key: ' ', finger: 'space', display: 'Space', width: '300px'} ]
+    ['q','w','e','r','t','y','u','i','o','p'],
+    ['a','s','d','f','g','h','j','k','l'],
+    ['z','x','c','v','b','n','m'],
+    [' ']
 ];
 
-function renderKeyboard(targetElement, isHeatmap = false) {
-    targetElement.innerHTML = '';
+function renderKeyboard() {
+    const kb = document.getElementById('keyboard');
+    kb.innerHTML = '';
     keyboardLayout.forEach(row => {
         const rowDiv = document.createElement('div');
         rowDiv.className = 'keyboard-row';
-        row.forEach(item => {
+        row.forEach(key => {
             const keyDiv = document.createElement('div');
-            keyDiv.className = `key ${item.finger}`;
-            if (item.width) keyDiv.style.width = item.width;
-            keyDiv.textContent = item.display || item.key;
-            keyDiv.id = `${isHeatmap ? 'heat-' : ''}key-${item.key}`;
+            keyDiv.className = 'key' + (key === ' ' ? ' space' : '');
+            keyDiv.textContent = key === ' ' ? 'Space' : key;
+            keyDiv.id = `key-${key}`;
             rowDiv.appendChild(keyDiv);
         });
-        targetElement.appendChild(rowDiv);
+        kb.appendChild(rowDiv);
     });
 }
 
-// Load Test
-function loadTest() {
-    const tests = typingTests[currentSection];
-    textToType = tests[currentTestIndex % tests.length]; // Loop through tests
+function renderSidebar() {
+    courseList.innerHTML = '';
+    let completedCount = 0;
+    let totalLessons = 0;
+
+    courses.forEach((course, cIndex) => {
+        const courseDiv = document.createElement('div');
+        courseDiv.className = 'course-item';
+        
+        const courseTitle = document.createElement('div');
+        courseTitle.className = 'course-title';
+        courseTitle.innerHTML = `<span>📁</span> ${course.title}`;
+        courseDiv.appendChild(courseTitle);
+
+        const lessonUl = document.createElement('ul');
+        lessonUl.className = 'lesson-list';
+
+        course.lessons.forEach((lesson, lIndex) => {
+            totalLessons++;
+            const lessonLi = document.createElement('li');
+            lessonLi.className = 'lesson-item';
+            
+            // Check if completed in localStorage
+            const progressKey = `p-${cIndex}-${lIndex}`;
+            if(localStorage.getItem(progressKey)) {
+                lessonLi.classList.add('completed');
+                completedCount++;
+            }
+            
+            // Best Score
+            const bestKey = `best-${cIndex}-${lIndex}`;
+            const bestScore = localStorage.getItem(bestKey) || '-';
+
+            lessonLi.innerHTML = `<span>${lesson.name}</span> <span style="font-size:10px; color:#38bdf8">${bestScore} WPM</span>`;
+            
+            lessonLi.onclick = () => loadLesson(cIndex, lIndex);
+            lessonUl.appendChild(lessonLi);
+        });
+
+        courseDiv.appendChild(lessonUl);
+        courseList.appendChild(courseDiv);
+    });
+
+    // Update Progress
+    const progressPercent = Math.round((completedCount / totalLessons) * 100);
+    document.getElementById('overall-progress').style.width = `${progressPercent}%`;
+    document.getElementById('progress-text').textContent = `${progressPercent}% Completed`;
+}
+
+function loadLesson(cIndex, lIndex) {
+    currentCourseIndex = cIndex;
+    currentLessonIndex = lIndex;
     
-    charIndex = 0; errors = 0; timer = 0; typedChars = 0; isTestStarted = false; wpmHistory = []; errorMap = {};
+    // Randomly pick a text from the lesson's array to ensure variety on multiple attempts
+    const lessonTexts = courses[cIndex].lessons[lIndex].texts;
+    currentTextIndex = Math.floor(Math.random() * lessonTexts.length);
+    textToType = lessonTexts[currentTextIndex];
+
+    charIndex = 0; errors = 0; typedChars = 0; timer = 0; isTestStarted = false; errorMap = {};
     clearInterval(interval);
     
-    timerElement.textContent = '0s'; wpmElement.textContent = '0'; accuracyElement.textContent = '100%';
+    currentLessonName.textContent = courses[cIndex].lessons[lIndex].name;
+    timerEl.textContent = timerMode === 'down' ? `${timeLimit}s` : '0s';
+    wpmEl.textContent = '0';
+    accuracyEl.textContent = '100%';
+    errorsEl.textContent = '0';
+
+    // Load Best WPM
+    const bestKey = `best-${cIndex}-${lIndex}`;
+    bestWpmEl.textContent = localStorage.getItem(bestKey) || '-';
+
+    textDisplay.innerHTML = textToType.split('').map(char => `<span class="char">${char}</span>`).join('');
+    if(document.querySelectorAll('.char')[0]) document.querySelectorAll('.char')[0].classList.add('current');
     
-    textDisplay.innerHTML = `<div id="caret"></div>` + textToType.split('').map(char => `<span class="char">${char}</span>`).join('');
-    updateCaretPosition();
+    // Active lesson in sidebar
+    document.querySelectorAll('.lesson-item').forEach(el => el.classList.remove('active'));
+    // This is a bit hacky to select the right one, better to re-render or match indices
+    const allLessons = document.querySelectorAll('.lesson-item');
+    let index = 0;
+    for(let i=0; i<cIndex; i++) index += courses[i].lessons.length;
+    index += lIndex;
+    if(allLessons[index]) allLessons[index].classList.add('active');
+
     textDisplay.focus();
-    
-    if (window.wpmChart) window.wpmChart.destroy();
-    initGraph();
 }
 
-// Caret Position
-function updateCaretPosition() {
-    const chars = document.querySelectorAll('.char');
-    const displayRect = textDisplay.getBoundingClientRect();
-    
-    if (charIndex < chars.length) {
-        const charRect = chars[charIndex].getBoundingClientRect();
-        const newCaret = document.getElementById('caret');
-        newCaret.style.left = `${charRect.left - displayRect.left}px`;
-        newCaret.style.top = `${charRect.top - displayRect.top}px`;
-        newCaret.classList.add('active');
-    } else {
-        document.getElementById('caret').classList.remove('active');
-    }
-}
-
-// Graph
-function initGraph() {
-    const ctx = document.getElementById('wpm-graph').getContext('2d');
-    window.wpmChart = new Chart(ctx, {
-        type: 'line',
-        data: { labels: [], datasets: [{ data: [], borderColor: '#38bdf8', backgroundColor: 'rgba(56, 189, 248, 0.2)', fill: true, tension: 0.4 }] },
-        options: { responsive: true, maintainAspectRatio: false, scales: { x: { display: false }, y: { display: false, beginAtZero: true } }, plugins: { legend: { display: false } } }
-    });
-}
-
-// Typing Logic
 document.addEventListener('keydown', (e) => {
-    if (resultModal.style.display === 'flex') return;
+    if(resultModal.style.display === 'flex') return;
     const key = e.key;
     if (e.ctrlKey || e.altKey || e.metaKey) return;
+
+    // Start timer on first valid keypress
+    if (!isTestStarted && key.length === 1) {
+        isTestStarted = true;
+        startTimer();
+    }
 
     if (key === 'Backspace') {
         if (charIndex > 0) {
             charIndex--;
             const chars = document.querySelectorAll('.char');
             if(chars[charIndex].classList.contains('incorrect')) errors--;
-            chars[charIndex].classList.remove('correct', 'incorrect');
-            updateCaretPosition();
+            chars[charIndex].classList.remove('correct', 'incorrect', 'current');
+            if(chars[charIndex+1]) chars[charIndex+1].classList.remove('current');
+            chars[charIndex].classList.add('current');
             updateStats();
         }
-        e.preventDefault(); return;
+        e.preventDefault();
+        return;
     }
 
     if (key.length !== 1) return;
-
-    if (!isTestStarted) { isTestStarted = true; startTimer(); }
 
     const expectedChar = textToType[charIndex];
     const charSpan = document.querySelectorAll('.char')[charIndex];
@@ -137,125 +169,146 @@ document.addEventListener('keydown', (e) => {
 
     if (key === expectedChar) {
         charSpan.classList.add('correct');
-        playSound(800, 0.05);
     } else {
         charSpan.classList.add('incorrect');
         errors++;
-        errorMap[expectedChar.toLowerCase()] = (errorMap[expectedChar.toLowerCase()] || 0) + 1;
-        playSound(150, 0.1, 'square');
+        
+        // Error Mapping
+        if(!errorMap[expectedChar]) errorMap[expectedChar] = {};
+        errorMap[expectedChar][key] = (errorMap[expectedChar][key] || 0) + 1;
     }
     
-    highlightKey(key.toLowerCase());
+    charSpan.classList.remove('current');
+    if(charIndex + 1 < textToType.length) {
+        document.querySelectorAll('.char')[charIndex + 1].classList.add('current');
+    }
+    
+    // Highlight Keyboard
+    const keyEl = document.getElementById(`key-${key.toLowerCase()}`);
+    if(keyEl) {
+        keyEl.classList.add('active');
+        setTimeout(() => keyEl.classList.remove('active'), 100);
+    }
+
     charIndex++;
-    updateCaretPosition();
     updateStats();
 
-    if (charIndex === textToType.length) endTest();
+    if (charIndex === textToType.length) {
+        endTest(true);
+    }
     e.preventDefault();
 });
 
-function highlightKey(key) {
-    const keyElement = document.getElementById(`key-${key}`);
-    if (keyElement) {
-        keyElement.classList.add('active');
-        setTimeout(() => keyElement.classList.remove('active'), 100);
-    }
-}
-
 function startTimer() {
-    interval = setInterval(() => {
-        timer++;
-        timerElement.textContent = `${timer}s`;
-        updateStats();
-        wpmHistory.push(parseInt(wpmElement.textContent));
-        window.wpmChart.data.labels.push('');
-        window.wpmChart.data.datasets[0].data = wpmHistory;
-        window.wpmChart.update('none');
-    }, 1000);
+    if(timerMode === 'up') {
+        interval = setInterval(() => {
+            timer++;
+            timerEl.textContent = `${timer}s`;
+            updateStats();
+        }, 1000);
+    } else {
+        timer = timeLimit;
+        timerEl.textContent = `${timer}s`;
+        interval = setInterval(() => {
+            timer--;
+            timerEl.textContent = `${timer}s`;
+            if(timer <= 0) endTest(false); // Time up
+        }, 1000);
+    }
 }
 
 function updateStats() {
     const correctChars = charIndex - errors;
-    const minutes = timer / 60;
+    const minutes = (timerMode === 'up' ? timer : (timeLimit - timer)) / 60;
     const wpm = minutes > 0 ? Math.round((correctChars / 5) / minutes) : 0;
-    wpmElement.textContent = wpm;
-    const accuracy = typedChars > 0 ? Math.round((correctChars / typedChars) * 100) : 100;
-    accuracyElement.textContent = `${accuracy}%`;
+    wpmEl.textContent = wpm > 0 ? wpm : 0;
+    errorsEl.textContent = errors;
+    const accuracy = typedChars > 0 ? Math.max(0, Math.round((correctChars / typedChars) * 100)) : 100;
+    accuracyEl.textContent = `${accuracy}%`;
 }
 
-function endTest() {
+function endTest(isCompleted) {
     clearInterval(interval);
     const correctChars = charIndex - errors;
-    const finalWpm = Math.round((correctChars / 5) / (timer / 60 || 1));
-    const finalAccuracy = Math.round((correctChars / typedChars) * 100);
-    
-    document.getElementById('final-wpm').textContent = finalWpm || 0;
+    const timeTaken = timerMode === 'up' ? timer : (timeLimit - timer);
+    const finalWpm = timeTaken > 0 ? Math.round((correctChars / 5) / (timeTaken / 60)) : 0;
+    const finalAccuracy = typedChars > 0 ? Math.max(0, Math.round((correctChars / typedChars) * 100)) : 100;
+
+    document.getElementById('final-wpm').textContent = finalWpm;
     document.getElementById('final-accuracy').textContent = `${finalAccuracy}%`;
-    
-    // Save to History
-    let history = JSON.parse(localStorage.getItem('provakarHistory')) || [];
-    history.unshift({ date: new Date().toLocaleString(), wpm: finalWpm, accuracy: finalAccuracy, section: currentSection });
-    localStorage.setItem('provakarHistory', JSON.stringify(history));
-    
-    // Generate Heatmap
-    renderKeyboard(heatmapKeyboard, true);
-    const maxErrors = Math.max(...Object.values(errorMap), 1);
-    for (const [key, count] of Object.entries(errorMap)) {
-        const heatKey = document.getElementById(`heat-key-${key}`);
-        if (heatKey) {
-            const intensity = count / maxErrors;
-            heatKey.style.backgroundColor = `rgba(255, 0, 0, ${0.3 + intensity * 0.7})`;
-            heatKey.style.color = `white`;
+
+    // Save Best Score & Mark Complete
+    if(isCompleted || finalWpm > 0) {
+        const progressKey = `p-${currentCourseIndex}-${currentLessonIndex}`;
+        localStorage.setItem(progressKey, 'completed');
+
+        const bestKey = `best-${currentCourseIndex}-${currentLessonIndex}`;
+        const prevBest = parseInt(localStorage.getItem(bestKey)) || 0;
+        if(finalWpm > prevBest) localStorage.setItem(bestKey, finalWpm);
+    }
+
+    // Render Error Analysis
+    errorList.innerHTML = '';
+    let hasErrors = false;
+    for(const expected in errorMap) {
+        for(const typed in errorMap[expected]) {
+            hasErrors = true;
+            const li = document.createElement('li');
+            li.innerHTML = `<span class="error-key">${typed}</span> instead of <span class="correct-key">${expected == ' ' ? 'Space' : expected}</span> (${errorMap[expected][typed]}x)`;
+            errorList.appendChild(li);
         }
     }
-    
+    if(!hasErrors) {
+        errorList.innerHTML = '<li style="grid-column: span 2; text-align: center; color: #4ade80;">Perfect! No mistakes made.</li>';
+    }
+
+    document.getElementById('result-title').textContent = isCompleted ? "Lesson Completed!" : "Time's Up!";
     resultModal.style.display = 'flex';
+    renderSidebar(); // Update sidebar ticks
 }
 
-function nextTest() {
-    currentTestIndex++;
-    closeModal();
-    loadTest();
-}
-
-function closeModal() {
+function retryTest() {
     resultModal.style.display = 'none';
+    loadLesson(currentCourseIndex, currentLessonIndex);
 }
 
-// Section Change
-document.querySelectorAll('.section-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
-        document.querySelectorAll('.section-btn').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        currentSection = btn.dataset.section;
-        currentTestIndex = 0;
-        loadTest();
-    });
-});
+function nextLesson() {
+    resultModal.style.display = 'none';
+    let nextC = currentCourseIndex;
+    let nextL = currentLessonIndex + 1;
+    
+    if(nextL >= courses[nextC].lessons.length) {
+        nextC++;
+        nextL = 0;
+        if(nextC >= courses.length) {
+            alert("Congratulations! You have completed all courses.");
+            return;
+        }
+    }
+    loadLesson(nextC, nextL);
+}
 
-// Toggles
-soundBtn.addEventListener('click', () => {
-    soundOn = !soundOn;
-    soundBtn.textContent = `Sound: ${soundOn ? 'ON' : 'OFF'}`;
-    soundBtn.classList.toggle('active', soundOn);
+// Timer Mode Controls
+document.getElementById('mode-up').addEventListener('click', () => {
+    timerMode = 'up'; timeLimit = 0;
+    document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
+    document.getElementById('mode-up').classList.add('active');
+    loadLesson(currentCourseIndex, currentLessonIndex);
 });
-
-blindBtn.addEventListener('click', () => {
-    blindMode = !blindMode;
-    blindBtn.textContent = `Blind: ${blindMode ? 'ON' : 'OFF'}`;
-    blindBtn.classList.toggle('active', blindMode);
-    document.body.classList.toggle('blind-mode', blindMode);
+document.getElementById('mode-down').addEventListener('click', () => {
+    timerMode = 'down'; timeLimit = 60;
+    document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
+    document.getElementById('mode-down').classList.add('active');
+    loadLesson(currentCourseIndex, currentLessonIndex);
 });
-
-// History View
-document.getElementById('history-btn').addEventListener('click', () => {
-    let history = JSON.parse(localStorage.getItem('provakarHistory')) || [];
-    historyList.innerHTML = history.slice(0, 10).map(item => 
-        `<li><span>${item.date}</span> <span>${item.section}</span> <span>${item.wpm} WPM</span> <span>${item.accuracy}%</span></li>`
-    ).join('');
-    historyModal.style.display = 'flex';
+document.getElementById('mode-down-3').addEventListener('click', () => {
+    timerMode = 'down'; timeLimit = 180;
+    document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
+    document.getElementById('mode-down-3').classList.add('active');
+    loadLesson(currentCourseIndex, currentLessonIndex);
 });
 
 // Init
-renderKeyboard(keyboardElement);
-loadTest();
+renderKeyboard();
+renderSidebar();
+loadLesson(0, 0);
